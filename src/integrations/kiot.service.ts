@@ -27,7 +27,8 @@ import {
   KiotHttpError,
   type RemoteRow,
 } from "./kiot-client";
-import { branches } from "../types/domain.types";
+import { branches, type Product } from "../types/domain.types";
+import { matchesKiotProduct, productKiotCode } from "./kiot-product";
 
 export const orderMarker = (id: string) => `[BAOTIN:${id}]`;
 export const uncertainStatus = (error: unknown) =>
@@ -180,13 +181,15 @@ export class KiotService {
         throw new BadRequestException(
           "Không tìm thấy mã KiotViet trong bản xem trước.",
         );
+      let product: Product | undefined;
       if (input.kind === "product") {
         const local = await manager
           .getRepository(ProductEntity)
           .findOneByOrFail({ id: input.localId });
-        if (local.data.code !== remote.code || local.data.unit !== remote.unit)
+        product = local.data;
+        if (!matchesKiotProduct(product, remote))
           throw new ConflictException(
-            "Mã hàng và đơn vị tính phải trùng khớp tuyệt đối trước khi ghép.",
+            "Mã KiotViet và đơn vị tính phải trùng khớp tuyệt đối trước khi ghép.",
           );
       } else
         await manager
@@ -203,7 +206,7 @@ export class KiotService {
         );
       const id = `${input.kind}:${input.localId}`;
       const previous = await repository.findOneBy({ id });
-      if (previous && previous.externalId !== String(input.externalId))
+      if (previous && previous.externalId !== String(input.externalId) && (!product || matchesKiotProduct(product, previous.snapshot)))
         throw new ConflictException(
           "Mã này đã được ghép; không tự đổi liên kết đã dùng.",
         );
@@ -218,7 +221,7 @@ export class KiotService {
         actorId: user.id,
         action: "kiot-link",
         resourceId: id,
-        detail: { externalId: input.externalId },
+        detail: { externalId: input.externalId, previousExternalId: previous?.externalId },
       });
       return { saved: true };
     });
@@ -255,8 +258,8 @@ export class KiotService {
           .findOneByOrFail({ id: link.localId });
         if (
           !remote ||
-          remote.code !== product.data.code ||
-          remote.unit !== product.data.unit ||
+          !matchesKiotProduct(product.data, link.snapshot) ||
+          !matchesKiotProduct(product.data, remote) ||
           !Number.isSafeInteger(remote.basePrice) ||
           remote.basePrice < 1 ||
           remote.basePrice > 1e12
@@ -344,15 +347,14 @@ export class KiotService {
           .findOneByOrFail({ id: item.productId });
         if (
           !link ||
-          link.snapshot.code !== product.data.code ||
-          link.snapshot.unit !== product.data.unit
+          !matchesKiotProduct(product.data, link.snapshot)
         )
           throw new ConflictException(
             "Ghép tất cả mã hàng và đơn vị KiotViet trước khi gửi.",
           );
         details.push({
           productId: Number(link.externalId),
-          productCode: product.data.code,
+          productCode: productKiotCode(product.data),
           productName: product.data.name,
           quantity: item.quantity,
           price: item.unitPrice,

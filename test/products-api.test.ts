@@ -61,11 +61,12 @@ test("Product management with isolated database and media", { timeout: 120000 },
       }
     });
     await t.test("Create a private product and hide it from guests and B2B", async () => {
-      const result = await sales.call("/admin/products", "POST", draft);
+      const result = await sales.call("/admin/products", "POST", { ...draft, kiotCode: "  000-KIOT.01  " });
       assert.equal(result.status, 201, JSON.stringify(result.data));
       id = result.data.id; revision = result.data.product.revision;
       assert.equal(result.data.product.stock, 0);
       assert.equal(result.data.product.showAuthenticityLabel, true);
+      assert.equal(result.data.product.kiotCode, "000-KIOT.01");
       for (const actor of [guest, b2b]) {
         assert.ok(!(await actor.call("/catalog")).data.products.some((product: { id: string }) => product.id === id));
         assert.equal((await actor.call(`/catalog/${draft.slug}`)).status, 404);
@@ -82,6 +83,26 @@ test("Product management with isolated database and media", { timeout: 120000 },
       assert.equal((await admin.call("/admin/products", "POST", { ...draft, code: `${draft.code}-other` })).status, 409);
       assert.equal((await patch({ published: true })).status, 400);
       assert.equal((await admin.call("/admin/commands", "POST", { action: "publish-product", id, branch: "Quy Nhơn", payload: { published: true } })).status, 400);
+    });
+    await t.test("Edit or clear the KiotViet code without changing SKU or other fields", async () => {
+      for (const kiotCode of [null, 123, "X".repeat(81)]) assert.equal((await patch({ kiotCode })).status, 400);
+
+      const edited = await patch({ kiotCode: "  NEW-KIOT  " });
+      assert.equal(edited.status, 200);
+      assert.equal(edited.data.product.kiotCode, "NEW-KIOT");
+      revision = edited.data.product.revision;
+      const editor = `/admin/products/${id}/editor?branch=${encodeURIComponent("Quy Nhơn")}`;
+      assert.equal((await admin.call(editor)).data.products[0].kiotCode, "NEW-KIOT");
+      const omitted = await patch({});
+      assert.equal(omitted.data.product.kiotCode, "NEW-KIOT");
+      revision = omitted.data.product.revision;
+      const cleared = await patch({ kiotCode: "" });
+      assert.equal(cleared.status, 200);
+      revision = cleared.data.product.revision;
+      const product = (await admin.call(editor)).data.products[0];
+      assert.equal(product.kiotCode, undefined);
+      assert.equal(product.code, draft.code);
+      assert.equal(product.name, draft.name);
     });
     await t.test("Validate categories, identifiers, fields and image paths", async () => {
       for (const showAuthenticityLabel of ["false", 0, {}]) assert.equal((await patch({ showAuthenticityLabel })).status, 400);
@@ -120,9 +141,15 @@ test("Product management with isolated database and media", { timeout: 120000 },
       assert.equal((await admin.call("/media/product-images", "POST", tooMany)).status, 400);
     });
     await t.test("Publish, reorder, choose cover, remove and persist descriptions", async () => {
-      const result = await patch({ price: 125000, specification: "12V · 8W", published: true, description: "Saved description\nSecond line" });
+      const result = await patch({ price: 125000, specification: "12V · 8W", published: true, description: "Saved description\nSecond line", kiotCode: "PRIVATE-KIOT" });
       assert.equal(result.status, 200, JSON.stringify(result.data)); revision = result.data.product.revision;
       assert.equal((await guest.call(`/catalog/${draft.slug}`)).data.description, "Saved description\nSecond line");
+      assert.equal((await guest.call(`/catalog/${draft.slug}`)).data.kiotCode, undefined);
+      for (const actor of [guest, b2b]) {
+        const product = (await actor.call("/catalog")).data.products.find((item: { id: string }) => item.id === id);
+        assert.ok(product);
+        assert.equal(product.kiotCode, undefined);
+      }
       const reversed = [gallery[2], gallery[0]];
       const updated = await patch({ gallery: reversed, price: 125000, specification: "12V · 8W", published: true });
       assert.equal(updated.status, 200); revision = updated.data.product.revision;

@@ -22,7 +22,8 @@ export const pricingBase = (product: PricingProduct) => hasRetailPricing(product
 export const defaultB2bPrice = (product: PricingProduct) => hasRetailPricing(product) && product.b2bDiscount !== undefined ? discountedPrice(product.listPrice, product.b2bDiscount) : product.price;
 
 export function retailProjection<T extends Product>(product: T) {
-  return hasRetailPricing(product) ? { ...product, price: retailPrice(product), oldPrice: product.b2cDiscount > 0 ? product.listPrice : undefined } : product;
+  const { kiotCode: _kiotCode, ...retail } = product;
+  return hasRetailPricing(product) ? { ...retail, price: retailPrice(product), oldPrice: product.b2cDiscount > 0 ? product.listPrice : undefined } : retail;
 }
 export function publicProduct<T extends Product>(product: T) {
   const { customerPrice: _customerPrice, b2bDiscount: _b2bDiscount, ...retail } = retailProjection(product);

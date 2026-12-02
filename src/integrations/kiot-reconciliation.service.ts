@@ -18,6 +18,7 @@ import {
 } from "../database/operations.entities";
 import { KiotClient } from "./kiot-client";
 import { KiotService } from "./kiot.service";
+import { matchesKiotProduct } from "./kiot-product";
 import { LedgerService } from "../ledger/ledger.service";
 import { NotificationsService } from "../notifications/notifications.service";
 
@@ -159,8 +160,8 @@ export class KiotReconciliationService
               !!local &&
               !!remote &&
               typeof inventory?.onHand === "number" &&
-              remote.code === local.code &&
-              String(remote.unit || "") === local.unit &&
+              matchesKiotProduct(local, link.snapshot) &&
+              matchesKiotProduct(local, remote) &&
               Number.isSafeInteger(value) &&
               value >= 0 &&
               value <= 1e9;

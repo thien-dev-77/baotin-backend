@@ -180,6 +180,7 @@ export class AdminProductsController {
         validateVariantGroup(attributes!, groupId === productId ? undefined : root, group, productId, group);
       }
       const data: Product = { ...previous?.data, ...fields, ...pricing, id: productId, image: input.gallery[0] || "", stock: previous?.data.stock || 0,
+        kiotCode: (input.kiotCode ?? previous?.data.kiotCode) || undefined,
         materialGroups: input.materialGroups !== undefined ? input.materialGroups : previous?.data.materialGroups,
         colorGroups: input.colorGroups !== undefined ? input.colorGroups : previous?.data.colorGroups,
         originGroups: input.originGroups !== undefined ? input.originGroups : previous?.data.originGroups,
@@ -190,7 +191,7 @@ export class AdminProductsController {
           color: variantDimension(attributes!, "color") || input.color } : {}) };
       if (published) assertPublishable(data);
       const row = await repository.save(repository.create({ ...previous, id: productId, slug: input.slug, published, data }));
-      await manager.getRepository(AuditEntity).save({ actorId: user.id, action: previous ? "product-update" : "product-create", resourceId: row.id, detail: { published, code: data.code, revision: row.revision } });
+      await manager.getRepository(AuditEntity).save({ actorId: user.id, action: previous ? "product-update" : "product-create", resourceId: row.id, detail: { published, code: data.code, kiotCode: data.kiotCode || null, revision: row.revision } });
       return { id: row.id, product: { ...data, published: row.published, revision: row.revision } };
     });
   }

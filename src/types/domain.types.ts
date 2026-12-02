@@ -11,7 +11,7 @@ export type Product = {
   unit: string; stock: number; featured: boolean; customerPrice?: number;
   showAuthenticityLabel?: boolean;
   description?: string;
-  alternateCode?: string; sourceUrl?: string; shortDescription?: string;
+  alternateCode?: string; kiotCode?: string; sourceUrl?: string; shortDescription?: string;
   technicalDetails?: string; usageGuide?: string; warranty?: string;
   variantGroupId?: string;
   variantLabel?: string;

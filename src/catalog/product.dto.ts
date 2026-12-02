@@ -1,5 +1,5 @@
 import { Transform } from "class-transformer";
-import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from "class-validator";
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { MAX_PRODUCT_PRICE, MAX_PRODUCT_DISCOUNT } from "./product-pricing";
 import { MAX_PRODUCT_GALLERY, MAX_VARIANT_LABEL_LENGTH } from "./product.constants";
@@ -40,6 +40,7 @@ export class ProductDto {
   @IsIn(PRODUCT_FACETS.origin.options.map(option => option.value), { each: true }) originGroups?: string[] | null;
   @trim @IsString() @MaxLength(10000) description!: string;
   @IsOptional() @trim @IsString() @MaxLength(80) alternateCode?: string;
+  @ValidateIf((_object, value) => value !== undefined) @trim @IsString() @MaxLength(80) kiotCode?: string;
   @IsOptional() @trim @IsString() @MaxLength(300) @Matches(/^(?:|https:\/\/[^\s]+)$/) sourceUrl?: string;
   @IsOptional() @trim @IsString() @MaxLength(2000) shortDescription?: string;
   @IsOptional() @trim @IsString() @MaxLength(10000) technicalDetails?: string;

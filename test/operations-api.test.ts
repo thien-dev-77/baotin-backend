@@ -863,14 +863,16 @@ test(
             .getRepository(UserEntity)
             .findOneBy({ email: "admin@baotin.local" }))!;
           let requests = 0;
+          let sentPayload: unknown;
           const client = {
             configuration: () => ({
               enabled: true,
               configured: true,
               branches: { [branch]: 12 },
             }),
-            request: async () => {
+            request: async (_path: string, options: RequestInit) => {
               requests++;
+              if (options.method === "POST") sentPayload = JSON.parse(String(options.body));
               throw new Error("Simulated response lost after remote creation");
             },
             list: async () => [{ id: 456, description: "[BAOTIN:KIOT-QA]" }],
@@ -912,6 +914,24 @@ test(
               ],
             );
             const service = new KiotService(db, client);
+            const productRepo = source.getRepository(ProductEntity);
+            const currentProduct = await productRepo.findOneByOrFail({ id: productId });
+            currentProduct.data = { ...currentProduct.data, kiotCode: "000-KIOT.789" };
+            await productRepo.save(currentProduct);
+            await assert.rejects(service.exportOrder(adminUser, branch, order.id, 1), /Ghép tất cả mã hàng/);
+            assert.equal(requests, 0);
+
+            const runs = source.getRepository(IntegrationRunEntity);
+            const remoteProduct = { id: 791, code: "000-KIOT.789", unit: product.unit, basePrice: 79000, isActive: true, allowsSale: true };
+            const run = await runs.save(runs.create({ actorId: adminUser.id, status: "completed", detail: { branch, products: [
+              { ...remoteProduct, id: 789, code: product.code },
+              { ...remoteProduct, id: 790, unit: "sai đơn vị" },
+              remoteProduct,
+            ] } }));
+            const link = { branch, kind: "product" as const, localId: productId, runId: run.id };
+            await assert.rejects(service.link(adminUser, { ...link, externalId: 789 }), /Mã KiotViet và đơn vị/);
+            await assert.rejects(service.link(adminUser, { ...link, externalId: 790 }), /Mã KiotViet và đơn vị/);
+            assert.deepEqual(await service.link(adminUser, { ...link, externalId: 791 }), { saved: true });
             await assert.rejects(
               service.exportOrder(adminUser, branch, order.id, 1),
             );
@@ -919,13 +939,11 @@ test(
               service.exportOrder(adminUser, branch, order.id, 1),
             );
             assert.equal(requests, 1);
-            const productRepo = source.getRepository(ProductEntity);
-            const currentProduct = await productRepo.findOneByOrFail({ id: productId });
+            assert.deepEqual((sentPayload as { orderDetails: unknown[] }).orderDetails, [
+              { productId: 791, productCode: "000-KIOT.789", productName: product.name, quantity: 1, price: 45000 },
+            ]);
             currentProduct.data = { ...currentProduct.data, listPrice: 100000, b2cDiscount: 20, b2bDiscount: 35, price: 80000, oldPrice: 100000 };
             await productRepo.save(currentProduct);
-            const runs = source.getRepository(IntegrationRunEntity);
-            const remoteProduct = { id: 789, code: currentProduct.data.code, unit: currentProduct.data.unit, basePrice: 79000, isActive: true, allowsSale: true };
-            const run = await runs.save(runs.create({ actorId: adminUser.id, status: "completed", detail: { branch, products: [remoteProduct] } }));
             await assert.rejects(service.applyPrices(adminUser, branch, run.id), /giá niêm yết và chiết khấu/);
             const unchanged = await productRepo.findOneByOrFail({ id: productId });
             assert.equal(unchanged.data.price, 80000);

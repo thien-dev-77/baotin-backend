@@ -70,7 +70,7 @@ export class AdminBrowseService {
   }
   private async productQuery(input: AdminBrowseDto, categories?: Category[]) {
     const query = this.db.source.getRepository(ProductEntity).createQueryBuilder("r").orderBy("r.data->>'name'", "ASC").addOrderBy("r.id", "ASC");
-    applyAdminSearch(query, input.q, ["r.data->>'name'", "r.data->>'code'", "r.data->>'alternateCode'", "r.data->>'brand'"]);
+    applyAdminSearch(query, input.q, ["r.data->>'name'", "r.data->>'code'", "r.data->>'alternateCode'", "r.data->>'kiotCode'", "r.data->>'brand'"]);
     if (input.category) {
       const tree = categories || orderedCategories(await this.db.source.getRepository(CategoryEntity).find());
       query.andWhere("r.data->>'category' IN (:...categorySlugs)", { categorySlugs: categoryDescendants(tree, input.category) });
